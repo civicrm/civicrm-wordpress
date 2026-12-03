@@ -130,14 +130,6 @@ class Plugin {
     $paypalIPN_controller = new Controller\PayPalIPN();
     $paypalIPN_controller->register_routes();
 
-    // PxPay controller.
-    $paypalIPN_controller = new Controller\PxIPN();
-    $paypalIPN_controller->register_routes();
-
-    // CiviConnect controller.
-    $cxn_controller = new Controller\Cxn();
-    $cxn_controller->register_routes();
-
     // Widget controller.
     $widget_controller = new Controller\Widget();
     $widget_controller->register_routes();
