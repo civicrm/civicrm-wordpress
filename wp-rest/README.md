@@ -40,13 +40,7 @@ This code exposes CiviCRM's [extern](https://github.com/civicrm/civicrm-core/tre
 
     **_Note_**: this endpoint has **not been tested**
 
-6. `civicrm/v3/cxn` - a substition for `civicrm/extern/cxn.php`
-
-7. `civicrm/v3/pxIPN` - a substition for `civicrm/extern/pxIPN.php`
-
-    **_Note_**: this endpoint has **not been tested**
-
-8. `civicrm/v3/widget` - a substition for `civicrm/extern/widget.php`
+6. `civicrm/v3/widget` - a substition for `civicrm/extern/widget.php`
 
     **_Note_**: this endpoint has **not been tested**
 
