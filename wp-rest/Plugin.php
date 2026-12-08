@@ -378,7 +378,11 @@ class Plugin {
 
     wp_set_current_user($wp_user->ID, $wp_user->user_login);
 
-    do_action('wp_login', $wp_user->user_login, $wp_user);
+    // Do not fire wp_login — this runs on every CiviCRM REST api_key request
+    // (CiviMobile), not a human browser sign-in. WP application-password auth
+    // likewise skips wp_login. Firing it spams Fluent Auth (and similar) login
+    // success emails / auth logs on each API call.
+    // Session identity for Civi is established below via set_civi_user_session().
 
     $this->set_civi_user_session($wp_user);
 
