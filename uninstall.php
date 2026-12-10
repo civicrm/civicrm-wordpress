@@ -25,6 +25,7 @@ if (!defined('WP_UNINSTALL_PLUGIN')) {
 // Delete options that this plugin has set.
 delete_option('civicrm_activation_in_progress');
 delete_option('civicrm_rules_flushed');
+delete_option('civicrm_basepage_id');
 
 // TODO: Remove the CiviCRM Base Page(s).
 // TODO: Remove the directory/directories that "civicrm.settings.php" lives in.

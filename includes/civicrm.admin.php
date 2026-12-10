@@ -611,6 +611,8 @@ class CiviCRM_For_WordPress_Admin {
     if ($dao instanceof CRM_Core_DAO_Setting) {
       if (isset($dao->name) && $dao->name === 'wpBasePage') {
         delete_option('civicrm_rules_flushed');
+        // The stored Base Page ID is refreshed with the rewrite rules.
+        delete_option(CiviCRM_For_WordPress_Basepage::ID_OPTION);
       }
     }
 
