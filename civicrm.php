@@ -947,17 +947,26 @@ class CiviCRM_For_WordPress {
     // Get config.
     $config = CRM_Core_Config::singleton();
 
-    // Get Base Page object.
-    $basepage = get_page_by_path($config->wpBasePage);
+    // Get Base Page object, keeping the stored Base Page ID in step.
+    $stored_id = $this->basepage->id_option_get();
+    $basepage = $this->basepage->id_option_sync($config->wpBasePage);
 
-    // Sanity check.
-    if (!is_object($basepage)) {
+    // Sanity check. Still flush, so a rule for a removed Base Page goes.
+    if (!($basepage instanceof WP_Post)) {
+      if ($flush_rewrite_rules) {
+        flush_rewrite_rules();
+      }
       return;
+    }
+
+    // A different Base Page needs the rewrite rules flushed.
+    if ($basepage->ID !== $stored_id) {
+      $flush_rewrite_rules = TRUE;
     }
 
     // Let's add Rewrite Rule when viewing the Base Page.
     add_rewrite_rule(
-      '^' . $config->wpBasePage . '/([^?]*)?',
+      '^' . get_page_uri($basepage) . '/([^?]*)?',
       'index.php?page_id=' . $basepage->ID . '&civiwp=CiviCRM&q=civicrm%2F$matches[1]',
       'top'
     );

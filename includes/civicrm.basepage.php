@@ -29,6 +29,13 @@ if (!defined('ABSPATH')) {
 class CiviCRM_For_WordPress_Basepage {
 
   /**
+   * @var string
+   * Name of the option that stores the ID of this site's Base Page.
+   * @since 6.x
+   */
+  const ID_OPTION = 'civicrm_basepage_id';
+
+  /**
    * @var object
    * Plugin object reference.
    * @since 4.6
@@ -78,6 +85,11 @@ class CiviCRM_For_WordPress_Basepage {
 
     // Always check if the Base Page needs to be created.
     add_action('civicrm_instance_loaded', [$this, 'maybe_create_basepage']);
+
+    // Always keep the stored Base Page ID in step with the Base Page.
+    add_action('post_updated', [$this, 'id_option_post_updated'], 10, 3);
+    add_action('trashed_post', [$this, 'id_option_post_removed']);
+    add_action('deleted_post', [$this, 'id_option_post_removed']);
 
   }
 
@@ -1091,6 +1103,127 @@ class CiviCRM_For_WordPress_Basepage {
       'wpBasePage' => $slug,
     ]);
 
+  }
+
+  /**
+   * Gets the stored ID of this site's Base Page.
+   *
+   * Unlike self::id_get(), this does not initialize CiviCRM.
+   *
+   * @since 6.x
+   *
+   * @return int The stored Base Page ID, or 0 if none is stored.
+   */
+  public function id_option_get() {
+    return (int) get_option(self::ID_OPTION, 0);
+  }
+
+  /**
+   * Gets the Base Page for a "wpBasePage" setting and stores its ID.
+   *
+   * The stored Page is used while its slug still matches the setting. When it
+   * does not, the Page is looked up by the setting and its ID is stored. This
+   * also fills the option on sites that do not have it yet.
+   *
+   * @since 6.x
+   *
+   * @param string $slug The "wpBasePage" setting.
+   * @return WP_Post|bool The Base Page, or FALSE if there is no Page for the setting.
+   */
+  public function id_option_sync($slug) {
+
+    $stored_id = $this->id_option_get();
+
+    // Use the stored Page while it is still the Page for the setting.
+    if ($stored_id > 0) {
+      $post = get_post($stored_id);
+      if (
+        $post instanceof WP_Post &&
+        $post->post_type === 'page' &&
+        $post->post_status !== 'trash' &&
+        strtolower($post->post_name) === strtolower((string) $slug)
+      ) {
+        return $post;
+      }
+    }
+
+    // Look up the Page for the setting.
+    $post = empty($slug) ? NULL : get_page_by_path($slug);
+    if (!($post instanceof WP_Post)) {
+      if ($stored_id > 0) {
+        delete_option(self::ID_OPTION);
+      }
+      return FALSE;
+    }
+
+    if ($post->ID !== $stored_id) {
+      update_option(self::ID_OPTION, $post->ID);
+    }
+
+    return $post;
+
+  }
+
+  /**
+   * Forgets the stored Base Page ID and flags the rewrite rules for a flush.
+   *
+   * The ID is stored again the next time the rewrite rules are built.
+   *
+   * @since 6.x
+   */
+  public function id_option_delete() {
+    delete_option(self::ID_OPTION);
+    delete_option('civicrm_rules_flushed');
+  }
+
+  /**
+   * Keeps the "wpBasePage" setting in step when the Base Page slug changes.
+   *
+   * Callback for the "post_updated" action.
+   *
+   * @since 6.x
+   *
+   * @param int $post_id The ID of the updated Post.
+   * @param WP_Post $post_after The Post after the update.
+   * @param WP_Post $post_before The Post before the update.
+   */
+  public function id_option_post_updated($post_id, $post_after, $post_before) {
+
+    // Only the stored Base Page, and not when it is trashed.
+    if ((int) $post_id !== $this->id_option_get() || $post_after->post_status === 'trash') {
+      return;
+    }
+
+    // Only when the slug changes.
+    if ($post_after->post_name === $post_before->post_name) {
+      return;
+    }
+
+    // The rewrite rules must be rebuilt in any case.
+    $this->id_option_delete();
+
+    // Update the setting if it still names the old slug.
+    $setting = $this->setting_get();
+    if (is_string($setting) && strtolower($setting) === strtolower($post_before->post_name)) {
+      $this->setting_set($post_after->post_name);
+    }
+
+  }
+
+  /**
+   * Forgets the stored Base Page ID when the Base Page is trashed or deleted.
+   *
+   * Callback for the "trashed_post" and "deleted_post" actions. If another Page
+   * then has the slug in the "wpBasePage" setting, it becomes the Base Page.
+   *
+   * @since 6.x
+   *
+   * @param int $post_id The ID of the trashed or deleted Post.
+   */
+  public function id_option_post_removed($post_id) {
+    if ((int) $post_id === $this->id_option_get()) {
+      $this->id_option_delete();
+    }
   }
 
 }
