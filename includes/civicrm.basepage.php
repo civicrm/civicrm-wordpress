@@ -100,8 +100,9 @@ class CiviCRM_For_WordPress_Basepage {
    */
   public function register_hooks() {
 
-    // Kick out if not CiviCRM.
-    if (!$this->civi->initialize()) {
+    // Kick out if not CiviCRM. With lazy boot the handler checks for a Base
+    // Page request and initializes CiviCRM itself.
+    if (!$this->civi->lazy_boot->is_active() && !$this->civi->initialize()) {
       return;
     }
 
