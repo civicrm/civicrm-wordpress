@@ -611,6 +611,14 @@ class CiviCRM_For_WordPress_Admin {
     if ($dao instanceof CRM_Core_DAO_Setting) {
       if (isset($dao->name) && $dao->name === 'wpBasePage') {
         delete_option('civicrm_rules_flushed');
+        // The stored Base Page ID is refreshed with the rewrite rules.
+        delete_option(CiviCRM_For_WordPress_Basepage::ID_OPTION);
+        // Guarded: this postSave hook also fires from cv, extern/*.php, WP-CLI
+        // and upgrade scripts, where setup_objects() may not have populated
+        // lazy_boot - an unguarded call fatals mid-settings-save.
+        if (isset($this->civi->lazy_boot)) {
+          $this->civi->lazy_boot->forget_basepage();
+        }
       }
     }
 

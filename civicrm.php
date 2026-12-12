@@ -188,6 +188,14 @@ class CiviCRM_For_WordPress {
 
   /**
    * @var object
+   * Lazy Boot object.
+   * @since 6.x
+   * @access public
+   */
+  public $lazy_boot;
+
+  /**
+   * @var object
    * Admin object.
    * @since 5.33
    * @access public
@@ -582,6 +590,7 @@ class CiviCRM_For_WordPress {
     include_once CIVICRM_PLUGIN_DIR . 'includes/civicrm.shortcodes.modal.php';
     include_once CIVICRM_PLUGIN_DIR . 'includes/civicrm.basepage.php';
     include_once CIVICRM_PLUGIN_DIR . 'includes/civicrm.compat.php';
+    include_once CIVICRM_PLUGIN_DIR . 'includes/civicrm.lazy-boot.php';
 
     // Maybe include REST API autoloader class.
     if (!class_exists('CiviCRM_WP_REST\Autoloader')) {
@@ -604,6 +613,7 @@ class CiviCRM_For_WordPress {
     $this->modal = new CiviCRM_For_WordPress_Shortcodes_Modal();
     $this->basepage = new CiviCRM_For_WordPress_Basepage();
     $this->compat = new CiviCRM_For_WordPress_Compat();
+    $this->lazy_boot = new CiviCRM_For_WordPress_Lazy_Boot();
 
   }
 
@@ -897,13 +907,26 @@ class CiviCRM_For_WordPress {
       return;
     }
 
+    // Lazy boot: add the rule from the stored Base Page ID, without
+    // initializing CiviCRM. See CiviCRM_For_WordPress_Lazy_Boot.
+    if ($this->lazy_boot->is_active()) {
+      $basepage = $this->lazy_boot->basepage();
+      if ($basepage instanceof WP_Post) {
+        $this->rewrite_rules_for_basepage($basepage);
+      }
+      return;
+    }
+
     // Bail if we can't initialize CiviCRM.
     if (!$this->initialize()) {
       return;
     }
 
-    // Bail if CiviCRM is not using Clean URLs.
+    // Bail if CiviCRM is not using Clean URLs. Lazy boot would keep adding
+    // the Base Page rule while the rules are flagged as flushed, so clear the
+    // flag. That also flushes the rules if Clean URLs are turned on again.
     if (!defined('CIVICRM_CLEANURL') || CIVICRM_CLEANURL !== 1) {
+      delete_option('civicrm_rules_flushed');
       return;
     }
 
@@ -947,17 +970,42 @@ class CiviCRM_For_WordPress {
     // Get config.
     $config = CRM_Core_Config::singleton();
 
-    // Get Base Page object.
-    $basepage = get_page_by_path($config->wpBasePage);
+    // Get Base Page object, keeping the stored Base Page ID in step.
+    $stored_id = $this->basepage->id_option_get();
+    $basepage = $this->basepage->id_option_sync($config->wpBasePage);
 
-    // Sanity check.
-    if (!is_object($basepage)) {
+    // Sanity check. Still flush, so a rule for a removed Base Page goes.
+    if (!($basepage instanceof WP_Post)) {
+      if ($flush_rewrite_rules) {
+        flush_rewrite_rules();
+      }
       return;
     }
 
+    // A different Base Page needs the rewrite rules flushed.
+    if ($basepage->ID !== $stored_id) {
+      $flush_rewrite_rules = TRUE;
+    }
+
+    $this->rewrite_rules_for_basepage($basepage, $flush_rewrite_rules);
+
+  }
+
+  /**
+   * Add the Base Page rewrite rule for a known Base Page.
+   *
+   * Does not require CiviCRM to be initialized.
+   *
+   * @since 6.x
+   *
+   * @param WP_Post $basepage The Base Page.
+   * @param bool $flush_rewrite_rules True if rules should be flushed, false otherwise.
+   */
+  public function rewrite_rules_for_basepage($basepage, $flush_rewrite_rules = FALSE) {
+
     // Let's add Rewrite Rule when viewing the Base Page.
     add_rewrite_rule(
-      '^' . $config->wpBasePage . '/([^?]*)?',
+      '^' . get_page_uri($basepage) . '/([^?]*)?',
       'index.php?page_id=' . $basepage->ID . '&civiwp=CiviCRM&q=civicrm%2F$matches[1]',
       'top'
     );
@@ -1674,11 +1722,13 @@ class CiviCRM_For_WordPress {
    * @return mixed|void
    */
   public function suppress_menu_single_page($showAdminNav) {
-    if (!$this->is_page_request()) {
+    // Cheap check first: is_page_request() initializes CiviCRM, and the fake
+    // session only exists once CiviCRM has booted with an authx JWT anyway.
+    if (!defined('_CIVICRM_FAKE_SESSION')) {
       return $showAdminNav;
     }
 
-    if (!defined('_CIVICRM_FAKE_SESSION')) {
+    if (!$this->is_page_request()) {
       return $showAdminNav;
     }
 
